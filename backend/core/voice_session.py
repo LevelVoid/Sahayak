@@ -168,6 +168,14 @@ class VoiceSession:
                             yield {"type": "interrupted"}
                             continue
 
+                        # Input audio transcription (caller speech)
+                        input_tx = getattr(server_content, "input_transcription", None)
+                        if input_tx and getattr(input_tx, "text", None):
+                            self.state.append_transcript("user", input_tx.text)
+                            if self.on_transcript:
+                                self.on_transcript("user", input_tx.text)
+                            yield {"type": "transcript", "role": "user", "text": input_tx.text}
+
                         # Output audio transcription (if enabled on Live session)
                         output_tx = getattr(server_content, "output_transcription", None)
                         if output_tx and getattr(output_tx, "text", None):

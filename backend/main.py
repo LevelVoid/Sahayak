@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from urllib.parse import parse_qs
+from xml.sax.saxutils import escape
 
 from fastapi import FastAPI, Request, Response, WebSocket
 
+from adapters.exotel_ws import ExotelVoicebotHandler
 from adapters.twilio_ws import TwilioMediaStreamHandler
 from config import get_settings
 from db.session import close_db_pool, get_db_pool
@@ -50,17 +53,39 @@ async def twiml_inbound_call(request: Request) -> Response:
 
     Returns TwiML telling Twilio to connect the PSTN call to our Media Stream WebSocket.
     """
-    host = request.headers.get("host", "localhost:8080")
-    protocol = "wss" if request.url.scheme == "https" or "run.app" in host else "ws"
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "localhost:8080")
+    forwarded_proto = request.headers.get("x-forwarded-proto", "")
+    is_https = (
+        request.url.scheme == "https"
+        or forwarded_proto == "https"
+        or any(domain in host for domain in ("run.app", "trycloudflare.com", "ngrok"))
+    )
+    protocol = "wss" if is_https else "ws"
     ws_url = f"{protocol}://{host}/ws/twilio"
+
+    body = (await request.body()).decode("utf-8", errors="ignore")
+    form_data = parse_qs(body)
+    direction = form_data.get("Direction", [""])[0]
+    caller_from = (
+        form_data.get("To", [""])[0]
+        if direction.startswith("outbound")
+        else form_data.get("From", [""])[0]
+    )
+
+    param_xml = ""
+    if caller_from:
+        param_xml = f'\n            <Parameter name="from" value="{escape(caller_from)}" />'
 
     twiml_response = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Response>
+    <Say>Namaste, connecting you to Sahayak.</Say>
     <Connect>
-        <Stream url="{ws_url}" />
+        <Stream url="{escape(ws_url)}">{param_xml}
+        </Stream>
     </Connect>
 </Response>"""
 
+    print(f"[TWIML] host={host} proto={forwarded_proto} ws_url={ws_url} from={caller_from}", flush=True)
     return Response(content=twiml_response, media_type="application/xml")
 
 
@@ -70,5 +95,22 @@ async def twilio_media_stream(websocket: WebSocket) -> None:
     handler = TwilioMediaStreamHandler(
         websocket=websocket,
         db_pool=websocket.app.state.db_pool,
+    )
+    await handler.handle()
+
+
+@app.websocket("/ws/exotel")
+async def exotel_voicebot_stream(websocket: WebSocket) -> None:
+    """Exotel Voicebot Applet (AgentStream) bidirectional PCM16 WebSocket endpoint."""
+    raw_rate = websocket.query_params.get("sample-rate", "8000")
+    try:
+        sample_rate = int(raw_rate)
+    except ValueError:
+        sample_rate = 8000
+
+    handler = ExotelVoicebotHandler(
+        websocket=websocket,
+        db_pool=websocket.app.state.db_pool,
+        sample_rate=sample_rate,
     )
     await handler.handle()

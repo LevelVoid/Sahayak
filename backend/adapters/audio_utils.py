@@ -29,3 +29,11 @@ def pcm24k_to_ulaw8k(pcm24k_data: bytes) -> bytes:
     # 2. Encode 16-bit linear PCM at 8kHz to 8-bit mu-law
     ulaw_8k = audioop.lin2ulaw(pcm_8k, 2)
     return ulaw_8k
+
+
+def resample_pcm16(pcm_data: bytes, from_rate: int, to_rate: int) -> bytes:
+    """Resamples 16-bit signed mono linear PCM between sample rates (e.g. 8k/16k/24k)."""
+    if not pcm_data or from_rate == to_rate:
+        return pcm_data
+    resampled, _ = audioop.ratecv(pcm_data, 2, 1, from_rate, to_rate, None)
+    return resampled
