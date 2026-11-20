@@ -3,7 +3,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
-from unittest.mock import AsyncMock
+import sys
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
 from adapters.audio_utils import ulaw8k_to_pcm16k
 from core.state import CallSessionState
@@ -88,9 +94,10 @@ async def run_scenario_end_to_end(scenario: dict):
     print("=" * 80)
 
     session_id = f"sim-{scenario['language']}-001"
-    mock_db_pool = AsyncMock()
+    mock_db_pool = MagicMock()
     mock_conn = AsyncMock()
-    mock_db_pool.acquire.return_value.__aenter__.return_value = mock_conn
+    mock_db_pool.acquire.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
+    mock_db_pool.acquire.return_value.__aexit__ = AsyncMock(return_value=None)
 
     # 1. Twilio Call Connects -> Insert initial DB row
     print("\n[STEP 1: PSTN Call Connected via Twilio]")
@@ -188,7 +195,7 @@ async def run_scenario_end_to_end(scenario: dict):
 
 async def main():
     parser = argparse.ArgumentParser(description="End-to-end multi-scenario caller simulation")
-    args = parser.parse_args()
+    parser.parse_args()
 
     for sc in SCENARIOS:
         await run_scenario_end_to_end(sc)

@@ -130,14 +130,10 @@ class VoiceSession:
         if not self._live_session or not self._running:
             raise RuntimeError("Live session is not active")
 
-        await self._live_session.send(
-            input=types.LiveClientRealtimeInput(
-                media_chunks=[
-                    types.Blob(
-                        data=pcm_bytes,
-                        mime_type="audio/pcm;rate=16000",
-                    )
-                ]
+        await self._live_session.send_realtime_input(
+            audio=types.Blob(
+                data=pcm_bytes,
+                mime_type="audio/pcm;rate=16000",
             )
         )
 
@@ -150,9 +146,9 @@ class VoiceSession:
         if self.on_transcript:
             self.on_transcript("user", text)
 
-        await self._live_session.send(
-            input=types.Content(parts=[types.Part.from_text(text=text)]),
-            end_of_turn=end_of_turn,
+        await self._live_session.send_client_content(
+            turns=types.Content(role="user", parts=[types.Part.from_text(text=text)]),
+            turn_complete=end_of_turn,
         )
 
     async def receive_events(self) -> AsyncGenerator[dict[str, Any], None]:
@@ -161,58 +157,67 @@ class VoiceSession:
             raise RuntimeError("Live session is not active")
 
         try:
-            async for response in self._live_session.receive():
-                server_content = getattr(response, "server_content", None)
-                if server_content is not None:
-                    # Check for barge-in / interruption
-                    if getattr(server_content, "interrupted", False):
-                        if self.on_barge_in:
-                            self.on_barge_in()
-                        yield {"type": "interrupted"}
-                        continue
+            while self._running:
+                async for response in self._live_session.receive():
+                    server_content = getattr(response, "server_content", None)
+                    if server_content is not None:
+                        # Check for barge-in / interruption
+                        if getattr(server_content, "interrupted", False):
+                            if self.on_barge_in:
+                                self.on_barge_in()
+                            yield {"type": "interrupted"}
+                            continue
 
-                    # Process model turn
-                    model_turn = getattr(server_content, "model_turn", None)
-                    if model_turn and hasattr(model_turn, "parts"):
-                        for part in model_turn.parts:
-                            # Audio chunk (24kHz PCM)
-                            inline_data = getattr(part, "inline_data", None)
-                            if inline_data and getattr(inline_data, "data", None):
+                        # Output audio transcription (if enabled on Live session)
+                        output_tx = getattr(server_content, "output_transcription", None)
+                        if output_tx and getattr(output_tx, "text", None):
+                            self.state.append_transcript("model", output_tx.text)
+                            if self.on_transcript:
+                                self.on_transcript("model", output_tx.text)
+                            yield {"type": "transcript", "role": "model", "text": output_tx.text}
+
+                        # Process model turn
+                        model_turn = getattr(server_content, "model_turn", None)
+                        if model_turn and hasattr(model_turn, "parts"):
+                            for part in model_turn.parts:
+                                # Audio chunk (24kHz PCM)
+                                inline_data = getattr(part, "inline_data", None)
+                                if inline_data and getattr(inline_data, "data", None):
+                                    yield {
+                                        "type": "audio",
+                                        "data": inline_data.data,
+                                        "mime_type": inline_data.mime_type,
+                                    }
+
+                                # Text / transcript
+                                text = getattr(part, "text", None)
+                                if text:
+                                    self.state.append_transcript("model", text)
+                                    if self.on_transcript:
+                                        self.on_transcript("model", text)
+                                    yield {"type": "transcript", "role": "model", "text": text}
+
+                    # Process Tool Calls
+                    tool_call = getattr(response, "tool_call", None)
+                    if tool_call and hasattr(tool_call, "function_calls"):
+                        for call in tool_call.function_calls:
+                            call_name = getattr(call, "name", "")
+                            call_args = getattr(call, "args", {}) or {}
+                            call_id = getattr(call, "id", "")
+
+                            if self.on_tool_call:
+                                self.on_tool_call(call_name, dict(call_args))
+
+                            if call_name == "check_scheme_eligibility":
+                                result = await self._handle_scheme_eligibility(call_args)
                                 yield {
-                                    "type": "audio",
-                                    "data": inline_data.data,
-                                    "mime_type": inline_data.mime_type,
+                                    "type": "tool_call",
+                                    "name": call_name,
+                                    "args": dict(call_args),
+                                    "result": result,
                                 }
-
-                            # Text / transcript
-                            text = getattr(part, "text", None)
-                            if text:
-                                self.state.append_transcript("model", text)
-                                if self.on_transcript:
-                                    self.on_transcript("model", text)
-                                yield {"type": "transcript", "role": "model", "text": text}
-
-                # Process Tool Calls
-                tool_call = getattr(response, "tool_call", None)
-                if tool_call and hasattr(tool_call, "function_calls"):
-                    for call in tool_call.function_calls:
-                        call_name = getattr(call, "name", "")
-                        call_args = getattr(call, "args", {}) or {}
-                        call_id = getattr(call, "id", "")
-
-                        if self.on_tool_call:
-                            self.on_tool_call(call_name, dict(call_args))
-
-                        if call_name == "check_scheme_eligibility":
-                            result = await self._handle_scheme_eligibility(call_args)
-                            yield {
-                                "type": "tool_call",
-                                "name": call_name,
-                                "args": dict(call_args),
-                                "result": result,
-                            }
-                            # Send tool response back to Gemini Live
-                            await self._send_tool_response(call_id, call_name, result)
+                                # Send tool response back to Gemini Live
+                                await self._send_tool_response(call_id, call_name, result)
 
         except asyncio.CancelledError:
             logger.info("VoiceSession %s receive loop cancelled", self.session_id)
@@ -272,7 +277,7 @@ class VoiceSession:
         if not self._live_session or not self._running:
             return
 
-        tool_response = types.LiveClientToolResponse(
+        await self._live_session.send_tool_response(
             function_responses=[
                 types.FunctionResponse(
                     name=name,
@@ -281,7 +286,6 @@ class VoiceSession:
                 )
             ]
         )
-        await self._live_session.send(input=tool_response)
 
     async def close(self) -> None:
         """Closes the live session cleanly."""

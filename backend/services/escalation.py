@@ -86,10 +86,11 @@ async def evaluate_escalation(transcript_text: str) -> EscalationResult:
             model=settings.flash_lite_model,
             contents=[
                 types.Content(
+                    role="user",
                     parts=[
                         types.Part.from_text(text=ESCALATION_PROMPT),
                         types.Part.from_text(text=f"Transcript:\n{transcript_text}"),
-                    ]
+                    ],
                 )
             ],
             config=types.GenerateContentConfig(

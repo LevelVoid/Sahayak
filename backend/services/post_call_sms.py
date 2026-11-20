@@ -73,10 +73,11 @@ async def generate_sms_checklist(
             model=settings.flash_lite_model,
             contents=[
                 types.Content(
+                    role="user",
                     parts=[
                         types.Part.from_text(text=SMS_PROMPT),
                         types.Part.from_text(text=json.dumps(context)),
-                    ]
+                    ],
                 )
             ],
             config=types.GenerateContentConfig(
