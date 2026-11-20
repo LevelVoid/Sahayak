@@ -5,7 +5,13 @@ import asyncio
 import logging
 import queue
 import sys
+from pathlib import Path
 from typing import Any
+
+# Ensure backend root is on sys.path when running script directly
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
 import numpy as np
 import sounddevice as sd
