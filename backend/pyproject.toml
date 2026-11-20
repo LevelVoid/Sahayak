@@ -1,0 +1,37 @@
+[project]
+name = "sahayak-backend"
+version = "0.1.0"
+description = "Multilingual Citizen Scheme Voice Agent backend (FastAPI + Gemini 3.8 Live + pgvector)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "asyncpg>=0.30.0",
+    "fastapi>=0.115.0",
+    "google-cloud-storage>=2.19.0",
+    "google-genai>=1.0.0",
+    "httpx>=0.28.0",
+    "pgvector>=0.3.6",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "python-dotenv>=1.0.1",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "twilio>=9.4.0",
+    "uvicorn[standard]>=0.34.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.4",
+    "pytest-asyncio>=0.25.0",
+    "ruff>=0.9.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
