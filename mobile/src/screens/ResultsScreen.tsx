@@ -1,18 +1,24 @@
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
   SafeAreaView,
+  View,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/navigation';
 import { useQuestionnaire } from '../context/QuestionnaireContext';
 import { useSpeech } from '../context/SpeechContext';
 import { translations } from '../i18n/translations';
-import { getFeaturedScheme, getOtherSchemes } from '../services/schemeService';
-import { getLocalizedField } from '../data/mockSchemes';
+import {
+  clearCachedSchemes,
+  fetchEligibleSchemes,
+  getCachedSchemes,
+} from '../services/schemeService';
+import { getLocalizedField, Scheme } from '../data/mockSchemes';
 import { Colors, FontSizes, Spacing, ButtonHeight } from '../theme';
 import TopHeaderBar from '../components/TopHeaderBar';
 import SchemeCard from '../components/SchemeCard';
@@ -26,8 +32,27 @@ export default function ResultsScreen({ navigation }: Props) {
   const tr = translations[lang].results;
   const headerTr = translations[lang];
 
-  const featured = getFeaturedScheme(profile);
-  const others = getOtherSchemes(profile);
+  const [schemes, setSchemes] = useState<Scheme[]>(() => getCachedSchemes() ?? []);
+  const [loading, setLoading] = useState<boolean>(() => getCachedSchemes() === null);
+
+  useEffect(() => {
+    let active = true;
+    if (getCachedSchemes() === null) {
+      setLoading(true);
+      fetchEligibleSchemes(profile).then(result => {
+        if (active) {
+          setSchemes(result);
+          setLoading(false);
+        }
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [profile]);
+
+  const featured = schemes.find(s => s.isFeatured) ?? schemes[0] ?? null;
+  const others = schemes.filter(s => s !== featured);
 
   const speakResults = useCallback(() => {
     stop();
@@ -57,6 +82,7 @@ export default function ResultsScreen({ navigation }: Props) {
 
   const handleReset = () => {
     stop();
+    clearCachedSchemes();
     reset();
     navigation.reset({ index: 0, routes: [{ name: 'Language' }] });
   };
@@ -80,8 +106,14 @@ export default function ResultsScreen({ navigation }: Props) {
       <ScrollView contentContainerStyle={styles.container} bounces={false} showsVerticalScrollIndicator={true}>
         <Text style={styles.title}>{tr.title}</Text>
 
+        {loading && (
+          <View style={{ paddingVertical: 32, alignItems: 'center' }}>
+            <ActivityIndicator size="large" color={Colors.primary} />
+          </View>
+        )}
+
         {/* Featured Scheme */}
-        {featured && (
+        {!loading && featured && (
           <SchemeCard
             scheme={featured}
             lang={lang}
@@ -91,14 +123,15 @@ export default function ResultsScreen({ navigation }: Props) {
         )}
 
         {/* Other Schemes */}
-        {others.map(scheme => (
-          <SchemeCard
-            key={scheme.id}
-            scheme={scheme}
-            lang={lang}
-            phoneNumber={profile.phoneNumber}
-          />
-        ))}
+        {!loading &&
+          others.map(scheme => (
+            <SchemeCard
+              key={scheme.id}
+              scheme={scheme}
+              lang={lang}
+              phoneNumber={profile.phoneNumber}
+            />
+          ))}
 
         {/* Reset Button */}
         <TouchableOpacity onPress={handleReset} style={styles.resetBtn} activeOpacity={0.65}>
