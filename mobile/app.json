@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Sahayak",
+    "slug": "sahayak",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#0F294A"
+    },
+    "ios": {
+      "supportsTablet": false
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0F294A"
+      }
+    }
+  }
+}
