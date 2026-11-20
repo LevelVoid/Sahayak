@@ -1,61 +1,57 @@
-# AGENT.md — Multilingual Citizen Scheme Voice Agent
+# AGENT.md — Multilingual Citizen Scheme Voice Agent (Call + React Native)
 
 ## 1. Project Overview
-We are building a real-time, multilingual Voice AI system for Indian citizens to discover government welfare schemes with **zero hallucination**. It operates over two channels using a single shared backend:
-1. **PSTN Phone Calls** via Twilio Media Streams (with automatic Caller ID / CLI capture and post-call native-language SMS checklists).
-2. **Cross-Platform Mobile App** via React Native CLI (Android APK + iOS) over WebSockets.
+Build a real-time, multilingual Voice AI system for Indian citizens to discover government welfare schemes over **PSTN phone calls (Twilio)** and a **cross-platform mobile app (React Native — Android APK & iOS)**.
+- **Scope:** Steps 1–5 of the architecture (Telephony/Mobile Ingestion, Real-Time Voice Core, Hybrid RAG Eligibility Engine, FastAPI Backend & Escalation, Post-Call SMS/Checklist).
+- **Out of Scope (for now):** Operator Command Center TUI / Admin Dashboard.
 
-*Note: Step 6 (Operator Command Center TUI) is out of scope for the current MVP.*
+## 2. Tech Stack & Strict Environment Rules
+- **Cloud Provider:** Google Cloud Platform (GCP), pinned to **`asia-south1` (Mumbai)** for minimum round-trip latency.
+- **IDE & DB Tooling:** Antigravity IDE with **Google Cloud Data Agent Kit** (use Data Agent Kit MCP tools for Cloud SQL inspection, migrations, and GCS checks).
+- **AI Models (Vertex AI via `google-genai` SDK):**
+  - **Voice Core:** `gemini-3.8-live` in `asia-south1` (Native Audio-to-Audio, 16kHz PCM in / 24kHz PCM out, built-in input/output transcription).
+  - **ETL Extraction, Escalation & Post-Call SMS:** `gemini-3.5-flash-lite` in `asia-south1`.
+  - **Embeddings:** `gemini-embedding-2` (`output_dimensionality=768`) — **IMPORTANT:** instantiate a separate client with `location="global"` for embeddings, as `gemini-embedding-2` is hosted on `global`/`us`/`eu`.
+- **Database:** Cloud SQL for PostgreSQL 16 + `pgvector` extension (`asia-south1`).
+- **Backend:** Python 3.12 (using uv) + FastAPI deployed on **Cloud Run** (`asia-south1`, `--min-instances=1`, `--session-affinity`, `--timeout=3600`).
+- **Storage:** Google Cloud Storage (GCS) bucket in `asia-south1` for call WAV recordings.
+- **Telephony & SMS:** Twilio Media Streams (`8kHz G.711 μ-law` WebSocket) + Twilio Programmable SMS.
+- **Mobile App:** React Native CLI (TypeScript) using `react-native-audio-api` (v1.0+) for full-duplex PCM audio with hardware Acoustic Echo Cancellation (AEC).
 
----
-
-## 2. Architecture & Tech Stack (GCP-First, India-Focused)
-
-- **Cloud & Region:** Google Cloud Platform (GCP), pinned to `asia-south1` (Mumbai) for all compute, database, storage, and live AI endpoints.
-- **Voice AI Core:** Vertex AI `gemini-3.8-live` (`asia-south1`) — native speech-to-speech (`16kHz` PCM in, `24kHz` PCM out) with automatic Indic language/dialect detection and built-in input/output audio transcription.
-- **Structured Extraction & Post-Call Summaries:** Vertex AI `gemini-3.5-flash-lite` (`asia-south1`).
-- **Embeddings:** Vertex AI `gemini-embedding-2` (`output_dimensionality=768`, called via `global` endpoint as it is hosted on global/US/EU).
-- **Database & Hybrid RAG:** Cloud SQL for PostgreSQL 16 (`asia-south1`) with `pgvector` extension.
-- **Backend API & Orchestrator:** Python 3.12 + FastAPI deployed on Cloud Run (`asia-south1`, `--min-instances=1`, `--session-affinity`, `--timeout=3600`).
-- **Audio Storage:** Google Cloud Storage (`asia-south1`).
-- **Telephony & SMS:** Twilio Programmable Voice (Media Streams `8kHz G.711 μ-law`) + Twilio Programmable SMS.
-- **Mobile Client:** React Native CLI (TypeScript) using `react-native-audio-api` (v1.0+) for full-duplex audio with hardware Acoustic Echo Cancellation (AEC).
-
----
-
-## 3. Monorepo Structure
-
+## 3. Repository Structure
 ```text
 /
-├── AGENT.md
+├── agent.md
 ├── data/
-│   ├── schemes.csv                  # Kaggle: jainamgada45/indian-government-schemes
-│   └── etl_load_schemes.py          # CSV cleaner + Flash-Lite extractor + pgvector loader
+│   ├── schemes.csv                  # Full Kaggle dataset: jainamgada45/indian-government-schemes
+│   └── etl_load_schemes.py          # Async, batched, resumable ETL with --limit flag
 ├── backend/
-│   ├── main.py                      # FastAPI entrypoint, /health, /twiml, WebSocket routes
-│   ├── config.py                    # Env vars & GCP client initialization
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── main.py                      # FastAPI entrypoint, /health, /twiml, WS routes
+│   ├── config.py                    # Env vars & Vertex AI clients (asia-south1 + global)
 │   ├── db/
-│   │   ├── schema.sql               # PostgreSQL + pgvector tables & HNSW index
-│   │   └── session.py               # Asyncpg / SQLAlchemy pool
+│   │   ├── schema.sql               # PostgreSQL + pgvector tables
+│   │   └── session.py               # Async SQLAlchemy / asyncpg pool
 │   ├── rag/
-│   │   └── eligibility.py           # 3-Stage Hybrid RAG (SQL Filter -> Vector Rank -> Strict JSON)
+│   │   └── eligibility.py           # 3-Stage Hybrid RAG (SQL filter + pgvector + grounding)
 │   ├── core/
-│   │   ├── voice_session.py         # Channel-agnostic Gemini 3.8 Live session + tool router
-│   │   └── slot_state.py            # Pydantic CallSessionState for deterministic slot filling
+│   │   ├── state.py                 # Pydantic CallSessionState (deterministic slots)
+│   │   └── voice_session.py         # Shared Gemini 3.8 Live bidirectional session manager
 │   ├── adapters/
-│   │   ├── twilio_ws.py             # /ws/twilio (8kHz u-law <-> 16k/24k PCM + barge-in clear)
-│   │   └── mobile_ws.py             # /ws/mobile (Raw 16k/24k PCM binary + JSON UI events)
+│   │   ├── twilio_ws.py             # /ws/twilio (8kHz u-law <-> 16kHz/24kHz PCM + barge-in)
+│   │   └── mobile_ws.py             # /ws/mobile (16kHz/24kHz raw PCM + JSON UI events)
 │   ├── services/
-│   │   ├── post_call_sms.py         # Flash-Lite native-language checklist + Twilio SMS
-│   │   └── escalation.py            # Rule + sentiment escalation classifier
-│   ├── tests/
-│   │   └── test_eligibility.py      # Zero-hallucination & SQL boundary tests
-│   └── Dockerfile
+│   │   ├── escalation.py            # Rule + Flash-Lite sentiment/grievance classifier
+│   │   └── post_call_sms.py         # Flash-Lite native-language checklist + Twilio SMS
+│   ├── scripts/
+│   │   └── local_mic_test.py        # Local mic/speaker CLI tester for Step 2
+│   └── tests/
+│       └── test_eligibility.py      # Zero-hallucination pytest suite
 └── mobile/                          # React Native CLI (Android APK + iOS)
-    ├── src/
-    │   ├── audio/VoiceClient.ts     # react-native-audio-api + OkHttp/WS binary+JSON client
-    │   ├── screens/HomeScreen.tsx
-    │   ├── screens/CallScreen.tsx
-    │   └── screens/SummaryScreen.tsx
-    ├── android/
-    └── ios/
+    └── src/
+        ├── audio/VoiceClient.ts     # WebSocket + react-native-audio-api (AEC enabled)
+        └── screens/
+            ├── HomeScreen.tsx
+            ├── CallScreen.tsx       # Live transcript, profile chips, scheme cards
+            └── SummaryScreen.tsx    # Post-call native-language checklist
