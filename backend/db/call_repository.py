@@ -78,8 +78,11 @@ async def finalize_call_session(
     session_id: str,
     state: CallSessionState,
     recording_url: str | None = None,
+    escalation_reason: str | None = None,
+    sms_text: str | None = None,
+    sms_status: str | None = None,
 ) -> None:
-    """Persists final transcript, recording URL, and marks the session as completed."""
+    """Persists final transcript, recording URL, escalation, SMS, and marks the session status."""
     if not pool:
         return
     query = """
@@ -88,6 +91,9 @@ async def finalize_call_session(
         transcript = $2::jsonb,
         recording_url = COALESCE($3, recording_url),
         status = $4,
+        escalation_reason = $5,
+        sms_text = $6,
+        sms_status = $7,
         updated_at = NOW()
     WHERE session_id = $1;
     """
@@ -103,6 +109,9 @@ async def finalize_call_session(
                 json.dumps(transcript_data),
                 recording_url,
                 state.call_status,
+                escalation_reason,
+                sms_text,
+                sms_status,
             )
     except Exception:
         logger.exception("Failed to finalize call_session %s in database", session_id)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -52,12 +52,20 @@ def test_twiml_endpoint():
         assert '<Stream url="wss://sahayak.run.app/ws/twilio"' in xml
 
 
+@patch("adapters.twilio_ws.finalize_call_session", new=AsyncMock())
+@patch("adapters.twilio_ws.create_call_session", new=AsyncMock())
 @patch("adapters.twilio_ws.upload_call_recording", new=AsyncMock())
 @patch("adapters.twilio_ws.VoiceSession")
 async def test_twilio_stream_handler_lifecycle(mock_voice_session_cls):
     mock_ws = AsyncMock()
-    mock_pool = AsyncMock()
+    mock_pool = MagicMock()
     mock_session = AsyncMock()
+
+    mock_session.state = MagicMock()
+    mock_session.state.transcript_history = []
+    mock_session.state.matched_schemes = []
+    mock_session.state.need_summary = ""
+    mock_session.state.call_status = "active"
 
     async def mock_receive_events():
         if False:

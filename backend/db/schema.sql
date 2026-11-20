@@ -52,6 +52,9 @@ CREATE TABLE IF NOT EXISTS call_sessions (
     transcript          JSONB DEFAULT '[]'::jsonb,
     recording_url       TEXT,
     status              TEXT NOT NULL DEFAULT 'active',         -- 'active' | 'completed' | 'escalated'
+    escalation_reason   TEXT,
+    sms_text            TEXT,
+    sms_status          TEXT,                                   -- 'pending' | 'sent' | 'failed' | 'not_applicable'
     created_at          TIMESTAMPTZ DEFAULT NOW(),
     updated_at          TIMESTAMPTZ DEFAULT NOW()
 );

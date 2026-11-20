@@ -12,6 +12,8 @@ from fastapi import WebSocket, WebSocketDisconnect
 from adapters.audio_utils import pcm24k_to_ulaw8k, ulaw8k_to_pcm16k
 from core.voice_session import VoiceSession
 from db.call_repository import create_call_session, finalize_call_session
+from services.escalation import evaluate_escalation
+from services.post_call_sms import generate_sms_checklist, send_twilio_sms
 from services.storage import upload_call_recording
 
 logger = logging.getLogger(__name__)
@@ -147,7 +149,7 @@ class TwilioMediaStreamHandler:
             logger.exception("Error streaming model audio to Twilio")
 
     async def _cleanup(self) -> None:
-        """Closes VoiceSession, uploads WAV recording to GCS, and finalizes call record in DB."""
+        """Closes VoiceSession, uploads WAV recording, runs escalation/SMS, and finalizes DB."""
         self._is_active = False
         recording_url: str | None = None
         session_id = self.call_sid or self.stream_sid or "unknown"
@@ -159,10 +161,39 @@ class TwilioMediaStreamHandler:
 
         if self.voice_session:
             await self.voice_session.close()
+
+            # Compile conversation transcript text
+            transcript_text = "\n".join(
+                f"{t.role}: {t.text}" for t in self.voice_session.state.transcript_history
+            )
+
+            # 1. Run Escalation Check
+            escalation_result = await evaluate_escalation(transcript_text)
+            if escalation_result.escalate:
+                self.voice_session.state.call_status = "escalated"
+                self.voice_session.state.escalation_needed = True
+
+            # 2. Run Post-Call SMS Service
+            sms_text: str | None = None
+            sms_status: str = "not_applicable"
+            if self.voice_session.state.matched_schemes:
+                sms_checklist = await generate_sms_checklist(
+                    matched_schemes=self.voice_session.state.matched_schemes,
+                    conversation_summary=self.voice_session.state.need_summary,
+                )
+                sms_text = sms_checklist.sms_text
+                if self.caller_number:
+                    sid = send_twilio_sms(self.caller_number, sms_text)
+                    sms_status = "sent" if sid else "failed"
+
+            # 3. Finalize in Database
             if self.db_pool:
                 await finalize_call_session(
                     self.db_pool,
                     session_id,
                     self.voice_session.state,
                     recording_url=recording_url,
+                    escalation_reason=escalation_result.reason if escalation_result.escalate else None,
+                    sms_text=sms_text,
+                    sms_status=sms_status,
                 )
