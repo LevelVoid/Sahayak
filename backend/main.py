@@ -5,12 +5,16 @@ from contextlib import asynccontextmanager
 from urllib.parse import parse_qs
 from xml.sax.saxutils import escape
 
-from fastapi import FastAPI, Request, Response, WebSocket
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 from adapters.exotel_ws import ExotelVoicebotHandler
 from adapters.twilio_ws import TwilioMediaStreamHandler
 from config import get_settings
 from db.session import close_db_pool, get_db_pool
+from rag.eligibility import CallerProfile, check_scheme_eligibility
+from services.post_call_sms import generate_sms_checklist, send_twilio_sms
 
 settings = get_settings()
 
@@ -37,6 +41,27 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class EligibilityRequest(BaseModel):
+    state: str = "Central"
+    age: int | None = None
+    annual_income: int | None = None
+    gender: str | None = None
+    category: str | None = None
+    is_bpl: bool = False
+    need_summary: str = "government welfare scheme"
+    language: str = "en"
+    phone_number: str | None = None
+    send_sms: bool = False
+
 
 @app.get("/health")
 async def health() -> dict[str, str]:
@@ -45,6 +70,46 @@ async def health() -> dict[str, str]:
         "location": settings.gcp_location,
         "voice_model": settings.voice_model,
     }
+
+
+@app.post("/api/eligibility")
+async def api_check_eligibility(payload: EligibilityRequest, request: Request) -> dict:
+    """REST eligibility endpoint powering the Sahayak mobile app questionnaire."""
+    db_pool = getattr(request.app.state, "db_pool", None)
+    if db_pool is None:
+        try:
+            db_pool = await get_db_pool()
+            request.app.state.db_pool = db_pool
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Database unavailable") from exc
+
+    profile = CallerProfile(
+        state=payload.state or "Central",
+        age=payload.age,
+        annual_income=payload.annual_income,
+        gender=payload.gender,
+        category=payload.category,
+        is_bpl=payload.is_bpl,
+    )
+    result = await check_scheme_eligibility(
+        pool=db_pool,
+        profile=profile,
+        need_summary=payload.need_summary or "government welfare scheme",
+    )
+
+    sms_status = "not_requested"
+    if payload.send_sms and payload.phone_number and result.get("schemes"):
+        digits = "".join(ch for ch in payload.phone_number if ch.isdigit())
+        to_phone = f"+91{digits}" if len(digits) == 10 else payload.phone_number
+        checklist = await generate_sms_checklist(
+            matched_schemes=result["schemes"],
+            conversation_summary=payload.need_summary,
+            preferred_language=payload.language,
+        )
+        sid = send_twilio_sms(to_phone, checklist.sms_text)
+        sms_status = "sent" if sid else "failed"
+
+    return {**result, "sms_status": sms_status}
 
 
 @app.post("/twiml")
