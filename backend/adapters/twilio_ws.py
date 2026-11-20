@@ -11,6 +11,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from adapters.audio_utils import pcm24k_to_ulaw8k, ulaw8k_to_pcm16k
 from core.voice_session import VoiceSession
+from db.call_repository import create_call_session, finalize_call_session
 from services.storage import upload_call_recording
 
 logger = logging.getLogger(__name__)
@@ -63,6 +64,16 @@ class TwilioMediaStreamHandler:
                         db_pool=self.db_pool,
                         on_barge_in=self._on_barge_in,
                     )
+                    # Persist new call row into database
+                    if self.db_pool:
+                        asyncio.create_task(
+                            create_call_session(
+                                self.db_pool,
+                                self.call_sid or self.stream_sid,
+                                self.caller_number,
+                                channel="twilio",
+                            )
+                        )
                     await self.voice_session.start()
 
                     # Start background loop to stream outbound audio from Gemini Live back to Twilio
@@ -136,13 +147,22 @@ class TwilioMediaStreamHandler:
             logger.exception("Error streaming model audio to Twilio")
 
     async def _cleanup(self) -> None:
-        """Closes VoiceSession and uploads WAV recording to GCS."""
+        """Closes VoiceSession, uploads WAV recording to GCS, and finalizes call record in DB."""
         self._is_active = False
-        if self.voice_session:
-            await self.voice_session.close()
+        recording_url: str | None = None
+        session_id = self.call_sid or self.stream_sid or "unknown"
 
         if self.inbound_audio_buffer:
-            session_id = self.call_sid or self.stream_sid or "unknown"
-            asyncio.create_task(
-                upload_call_recording(session_id, bytes(self.inbound_audio_buffer))
+            recording_url = await upload_call_recording(
+                session_id, bytes(self.inbound_audio_buffer)
             )
+
+        if self.voice_session:
+            await self.voice_session.close()
+            if self.db_pool:
+                await finalize_call_session(
+                    self.db_pool,
+                    session_id,
+                    self.voice_session.state,
+                    recording_url=recording_url,
+                )

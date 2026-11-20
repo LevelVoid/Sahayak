@@ -34,3 +34,30 @@ CREATE INDEX IF NOT EXISTS idx_schemes_audience_level_state
 
 CREATE INDEX IF NOT EXISTS idx_schemes_gender_category
     ON schemes (gender, category, bpl_required);
+
+
+-- Citizen Call Sessions table for call tracking, profile extraction, and audit logs
+CREATE TABLE IF NOT EXISTS call_sessions (
+    session_id          TEXT PRIMARY KEY,
+    caller_phone        TEXT,
+    channel             TEXT NOT NULL DEFAULT 'twilio',         -- 'twilio' | 'mobile'
+    state               TEXT,
+    age                 INT,
+    annual_income       INT,
+    gender              TEXT,
+    category            TEXT,
+    is_bpl              BOOLEAN,
+    need_summary        TEXT,
+    matched_schemes     JSONB DEFAULT '[]'::jsonb,
+    transcript          JSONB DEFAULT '[]'::jsonb,
+    recording_url       TEXT,
+    status              TEXT NOT NULL DEFAULT 'active',         -- 'active' | 'completed' | 'escalated'
+    created_at          TIMESTAMPTZ DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_call_sessions_caller_phone
+    ON call_sessions (caller_phone);
+
+CREATE INDEX IF NOT EXISTS idx_call_sessions_status
+    ON call_sessions (status);

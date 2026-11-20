@@ -10,6 +10,7 @@ from google.genai import types
 
 from config import get_settings, get_vertex_client
 from core.state import CallSessionState
+from db.call_repository import update_call_session_profile
 from rag.eligibility import CallerProfile, check_scheme_eligibility
 
 logger = logging.getLogger(__name__)
@@ -257,6 +258,12 @@ class VoiceSession:
 
         if result.get("status") == "matched":
             self.state.matched_schemes = result.get("schemes", [])
+
+        # Persist extracted citizen slots and matched schemes to database in real time
+        if self.db_pool:
+            asyncio.create_task(
+                update_call_session_profile(self.db_pool, self.session_id, self.state)
+            )
 
         return result
 
