@@ -9,12 +9,17 @@
       "backgroundColor": "#0F294A"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.sahayak.app"
     },
     "android": {
+      "package": "com.sahayak.app",
       "adaptiveIcon": {
         "backgroundColor": "#0F294A"
       }
+    },
+    "web": {
+      "bundler": "metro"
     }
   }
 }
