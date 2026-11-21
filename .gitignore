@@ -46,7 +46,8 @@ htmlcov/
 recordings/
 tmp/
 
-# React Native / Node / Mobile (Android & iOS)
+# React Native / Node / Mobile (Android & iOS) & Firebase
+.firebase/
 node_modules/
 npm-debug.log*
 yarn-debug.log*
