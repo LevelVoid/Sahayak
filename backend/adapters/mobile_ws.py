@@ -50,6 +50,7 @@ class MobileVoiceStreamHandler:
                 session_id=self.session_id,
                 db_pool=self.db_pool,
                 on_barge_in=self._on_barge_in,
+                preferred_language=self.language,
             )
             if self.db_pool:
                 asyncio.create_task(
@@ -64,6 +65,20 @@ class MobileVoiceStreamHandler:
             await self.voice_session.start()
             await self._safe_send_json({"type": "ready", "session_id": self.session_id})
             self._receiver_task = asyncio.create_task(self._forward_model_events())
+
+            # Trigger an immediate short greeting in the caller's selected language (ta/bn/mr/hi/en)
+            greeting_prompts = {
+                "hi": "Greet the citizen warmly in Hindi in one short sentence and ask how you can help.",
+                "en": "Greet the citizen warmly in simple English in one short sentence and ask how you can help.",
+                "mr": "Greet the citizen warmly in Marathi in one short sentence and ask how you can help.",
+                "ta": "Greet the citizen warmly in Tamil (தமிழ்) in one short sentence and ask how you can help.",
+                "bn": "Greet the citizen warmly in Bengali (বাংলা) in one short sentence and ask how you can help.",
+            }
+            if self.websocket.query_params.get("greet", "1") != "0":
+                await self.voice_session.send_text_turn(
+                    greeting_prompts.get(self.language, greeting_prompts["hi"]),
+                    record_transcript=False,
+                )
 
             while self._is_active:
                 message = await self.websocket.receive()

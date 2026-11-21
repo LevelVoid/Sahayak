@@ -79,6 +79,15 @@ ELIGIBILITY_TOOL_DECLARATION = types.Tool(
 )
 
 
+LANGUAGE_DIRECTIVES: dict[str, str] = {
+    "hi": "Hindi (हिन्दी) — speak naturally in Hindi.",
+    "en": "English — speak clearly in simple Indian English.",
+    "mr": "Marathi (मराठी) — speak naturally in Marathi.",
+    "ta": "Tamil (தமிழ்) — speak naturally and fluently in Tamil.",
+    "bn": "Bengali / Bangla (বাংলা) — speak naturally and fluently in Bengali.",
+}
+
+
 class VoiceSession:
     """Manages a bidirectional real-time audio session with Gemini 3.8 Live."""
 
@@ -89,10 +98,12 @@ class VoiceSession:
         on_transcript: Callable[[str, str], None] | None = None,
         on_tool_call: Callable[[str, dict[str, Any]], None] | None = None,
         on_barge_in: Callable[[], None] | None = None,
+        preferred_language: str = "hi",
     ) -> None:
         self.session_id = session_id
         self.db_pool = db_pool
-        self.state = CallSessionState(session_id=session_id)
+        self.preferred_language = preferred_language if preferred_language in LANGUAGE_DIRECTIVES else "hi"
+        self.state = CallSessionState(session_id=session_id, language=self.preferred_language)
         self.settings = get_settings()
         self.client = get_vertex_client()
         self.on_transcript = on_transcript
@@ -104,6 +115,13 @@ class VoiceSession:
 
     async def start(self) -> None:
         """Connects to the Gemini 3.8 Live bidirectional streaming endpoint."""
+        lang_rule = LANGUAGE_DIRECTIVES[self.preferred_language]
+        system_prompt = (
+            f"{SAHAYAK_SYSTEM_INSTRUCTION}\n\n"
+            f"PREFERRED LANGUAGE FOR THIS CALL:\n"
+            f"- The citizen selected: {lang_rule}\n"
+            f"- Start and continue the conversation in this language unless the citizen switches to another language."
+        )
         config = types.LiveConnectConfig(
             response_modalities=[types.Modality.AUDIO],
             speech_config=types.SpeechConfig(
@@ -111,8 +129,10 @@ class VoiceSession:
                     prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Puck")
                 )
             ),
+            input_audio_transcription=types.AudioTranscriptionConfig(),
+            output_audio_transcription=types.AudioTranscriptionConfig(),
             system_instruction=types.Content(
-                parts=[types.Part.from_text(text=SAHAYAK_SYSTEM_INSTRUCTION)]
+                parts=[types.Part.from_text(text=system_prompt)]
             ),
             tools=[ELIGIBILITY_TOOL_DECLARATION],
         )
@@ -137,14 +157,20 @@ class VoiceSession:
             )
         )
 
-    async def send_text_turn(self, text: str, end_of_turn: bool = True) -> None:
+    async def send_text_turn(
+        self,
+        text: str,
+        end_of_turn: bool = True,
+        record_transcript: bool = True,
+    ) -> None:
         """Sends text input for testing or conversational seeding."""
         if not self._live_session or not self._running:
             raise RuntimeError("Live session is not active")
 
-        self.state.append_transcript("user", text)
-        if self.on_transcript:
-            self.on_transcript("user", text)
+        if record_transcript:
+            self.state.append_transcript("user", text)
+            if self.on_transcript:
+                self.on_transcript("user", text)
 
         await self._live_session.send_client_content(
             turns=types.Content(role="user", parts=[types.Part.from_text(text=text)]),

@@ -45,7 +45,7 @@ def test_mobile_ws_lifecycle_audio_and_events() -> None:
         ),
     ):
         client = TestClient(app)
-        with client.websocket_connect("/ws/mobile?lang=hi") as ws:
+        with client.websocket_connect("/ws/mobile?lang=hi&greet=0") as ws:
             ready = ws.receive_json()
             assert ready["type"] == "ready"
             assert ready["session_id"].startswith("mob-")

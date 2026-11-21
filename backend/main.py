@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import asyncio
+import io
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import parse_qs
 from xml.sax.saxutils import escape
 
-from fastapi import FastAPI, HTTPException, Request, Response, WebSocket
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
+from gtts import gTTS
 from pydantic import BaseModel
 
 from adapters.exotel_ws import ExotelVoicebotHandler
@@ -18,6 +21,7 @@ from config import get_settings
 from db.session import close_db_pool, get_db_pool
 from rag.eligibility import CallerProfile, check_scheme_eligibility
 from services.post_call_sms import generate_sms_checklist, send_twilio_sms
+from services.scheme_localizer import verify_and_localize_schemes
 
 settings = get_settings()
 
@@ -107,19 +111,56 @@ async def api_check_eligibility(payload: EligibilityRequest, request: Request) -
         need_summary=payload.need_summary or "government welfare scheme",
     )
 
+    verified_schemes = await verify_and_localize_schemes(
+        profile_summary=profile.model_dump(),
+        need_summary=payload.need_summary or "government welfare scheme",
+        candidate_schemes=result.get("schemes", []),
+        target_language=payload.language or "en",
+    )
+    final_result = {
+        "status": "matched" if verified_schemes else "no_match",
+        "count": len(verified_schemes),
+        "schemes": verified_schemes,
+    }
+
     sms_status = "not_requested"
-    if payload.send_sms and payload.phone_number and result.get("schemes"):
+    if payload.send_sms and payload.phone_number and final_result["schemes"]:
         digits = "".join(ch for ch in payload.phone_number if ch.isdigit())
         to_phone = f"+91{digits}" if len(digits) == 10 else payload.phone_number
         checklist = await generate_sms_checklist(
-            matched_schemes=result["schemes"],
+            matched_schemes=final_result["schemes"],
             conversation_summary=payload.need_summary,
             preferred_language=payload.language,
         )
         sid = send_twilio_sms(to_phone, checklist.sms_text)
         sms_status = "sent" if sid else "failed"
 
-    return {**result, "sms_status": sms_status}
+    return {**final_result, "sms_status": sms_status}
+
+
+def _synthesize_tts_mp3(text: str, lang: str) -> bytes:
+    buf = io.BytesIO()
+    gTTS(text=text, lang=lang, slow=False).write_to_fp(buf)
+    return buf.getvalue()
+
+
+@app.get("/api/tts")
+async def api_tts(
+    text: str = Query(..., min_length=1, max_length=600),
+    lang: str = Query("hi"),
+) -> Response:
+    """Synthesizes reliable MP3 TTS for Indian languages (bn, ta, mr, hi, en)."""
+    allowed = {"en", "hi", "mr", "ta", "bn"}
+    safe_lang = lang if lang in allowed else "hi"
+    try:
+        mp3_bytes = await asyncio.to_thread(_synthesize_tts_mp3, text, safe_lang)
+        return Response(
+            content=mp3_bytes,
+            media_type="audio/mpeg",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="TTS synthesis failed") from exc
 
 
 @app.post("/twiml")

@@ -27,7 +27,13 @@ def test_api_eligibility_returns_matched_schemes() -> None:
         ],
     }
 
-    with patch("main.check_scheme_eligibility", new=AsyncMock(return_value=mock_result)):
+    with (
+        patch("main.check_scheme_eligibility", new=AsyncMock(return_value=mock_result)),
+        patch(
+            "main.verify_and_localize_schemes",
+            new=AsyncMock(return_value=mock_result["schemes"]),
+        ),
+    ):
         client = TestClient(app)
         resp = client.post(
             "/api/eligibility",

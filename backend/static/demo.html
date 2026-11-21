@@ -228,6 +228,11 @@
     const textInput = document.getElementById('textInput');
     const sendBtn = document.getElementById('sendBtn');
 
+    const urlLang = new URLSearchParams(location.search).get('lang');
+    if (urlLang && ['hi', 'en', 'mr', 'ta', 'bn'].includes(urlLang)) {
+      langSelect.value = urlLang;
+    }
+
     let ws = null;
     let micStream = null;
     let audioCtx = null;

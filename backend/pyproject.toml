@@ -8,6 +8,7 @@ dependencies = [
     "fastapi>=0.115.0",
     "google-cloud-storage>=2.19.0",
     "google-genai>=1.0.0",
+    "gtts>=2.5.4",
     "httpx>=0.28.0",
     "numpy>=2.5.5",
     "pgvector>=0.3.6",
