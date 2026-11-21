@@ -6,8 +6,10 @@ import {
   TouchableOpacity,
   StyleSheet,
   SafeAreaView,
+  Linking,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { API_BASE_URL } from '../config';
 import { RootStackParamList } from '../types/navigation';
 import { Language } from '../i18n/translations';
 import { useQuestionnaire } from '../context/QuestionnaireContext';
@@ -41,6 +43,11 @@ export default function LanguageScreen({ navigation }: Props) {
     navigation.navigate('Question', { step: 1 });
   };
 
+  const handleLiveVoiceCall = () => {
+    stop();
+    Linking.openURL(`${API_BASE_URL}/demo`);
+  };
+
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.container} bounces={false} showsVerticalScrollIndicator={true}>
@@ -57,6 +64,18 @@ export default function LanguageScreen({ navigation }: Props) {
           <Text style={styles.prompt}>Choose Your Language</Text>
           <Text style={styles.prompt}>अपनी भाषा चुनें</Text>
         </View>
+
+        {/* Live Voice Call CTA */}
+        <TouchableOpacity
+          onPress={handleLiveVoiceCall}
+          style={styles.voiceBtn}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Talk to Sahayak Live Voice"
+        >
+          <Text style={styles.voiceBtnTitle}>🎙️ Talk to Sahayak (Live Voice)</Text>
+          <Text style={styles.voiceBtnSub}>सहायक से सीधे बात करें</Text>
+        </TouchableOpacity>
 
         {/* Language Buttons */}
         <View style={styles.grid}>
@@ -157,5 +176,28 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.textSecondary,
     marginTop: 6,
+  },
+  voiceBtn: {
+    backgroundColor: '#1B7A43',
+    borderRadius: 16,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    marginBottom: 20,
+    borderWidth: 2,
+    borderColor: '#A7F3D0',
+  },
+  voiceBtnTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: Colors.white,
+    textAlign: 'center',
+  },
+  voiceBtnSub: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#DCFCE7',
+    marginTop: 4,
+    textAlign: 'center',
   },
 });
