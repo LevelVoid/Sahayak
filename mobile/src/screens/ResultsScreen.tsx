@@ -16,7 +16,8 @@ import { translations } from '../i18n/translations';
 import {
   clearCachedSchemes,
   fetchEligibleSchemes,
-  getCachedSchemes,
+  getCachedSchemesForProfile,
+  getProfileKey,
 } from '../services/schemeService';
 import { getLocalizedField, Scheme } from '../data/mockSchemes';
 import { Colors, FontSizes, Spacing, ButtonHeight } from '../theme';
@@ -32,12 +33,17 @@ export default function ResultsScreen({ navigation }: Props) {
   const tr = translations[lang].results;
   const headerTr = translations[lang];
 
-  const [schemes, setSchemes] = useState<Scheme[]>(() => getCachedSchemes() ?? []);
-  const [loading, setLoading] = useState<boolean>(() => getCachedSchemes() === null);
+  const profileKey = getProfileKey(profile);
+  const [schemes, setSchemes] = useState<Scheme[]>(() => getCachedSchemesForProfile(profile) ?? []);
+  const [loading, setLoading] = useState<boolean>(() => getCachedSchemesForProfile(profile) === null);
 
   useEffect(() => {
     let active = true;
-    if (getCachedSchemes() === null) {
+    const cached = getCachedSchemesForProfile(profile);
+    if (cached !== null) {
+      setSchemes(cached);
+      setLoading(false);
+    } else {
       setLoading(true);
       fetchEligibleSchemes(profile).then(result => {
         if (active) {
@@ -49,7 +55,7 @@ export default function ResultsScreen({ navigation }: Props) {
     return () => {
       active = false;
     };
-  }, [profile]);
+  }, [profileKey]);
 
   const featured = schemes.find(s => s.isFeatured) ?? schemes[0] ?? null;
   const others = schemes.filter(s => s !== featured);

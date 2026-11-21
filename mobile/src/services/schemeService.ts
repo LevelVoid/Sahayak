@@ -22,7 +22,20 @@ interface EligibilityApiResponse {
   sms_status?: string;
 }
 
+let cachedKey: string | null = null;
 let cachedSchemes: Scheme[] | null = null;
+
+export function getProfileKey(profile: UserEligibilityProfile): string {
+  return JSON.stringify([
+    profile.language,
+    profile.gender,
+    profile.ageGroup,
+    profile.state,
+    profile.occupation,
+    profile.incomeBracket,
+    profile.benefitType,
+  ]);
+}
 
 function toLocalizedField(text: string): LocalizedField {
   return { en: text, hi: text, mr: text, ta: text, bn: text };
@@ -35,9 +48,9 @@ function toLocalizedList(items: string[]): LocalizedList {
 function splitToBullets(text: string | null | undefined, fallback: string[]): string[] {
   if (!text || !text.trim()) return fallback;
   const parts = text
-    .split(/(?:\.\s+|\n+|;\s+|Step\s+\d+:\s*)/i)
+    .split(/(?:\.\s+|\n+|;\s+|।\s+|Step\s+\d+:\s*)/i)
     .map(s => s.trim().replace(/^[•\-*]\s*/, ''))
-    .filter(s => s.length > 4);
+    .filter(s => s.length > 3);
   return parts.length > 0 ? parts.slice(0, 5) : fallback;
 }
 
@@ -80,15 +93,38 @@ function parseIncome(enIncome: string): { annual_income: number | null; is_bpl: 
   return { annual_income: null, is_bpl: false };
 }
 
+function buildSampleFallbackScheme(): Scheme {
+  const base = mockSchemes[0];
+  return {
+    ...base,
+    id: 'sample-demo-scheme',
+    isFeatured: true,
+    name: {
+      en: `[Sample Scheme] ${base.name.en}`,
+      hi: `[नमूना योजना] ${base.name.hi}`,
+      mr: `[नमुना योजना] ${base.name.mr}`,
+      ta: `[மாதிரி திட்டம்] ${base.name.ta}`,
+      bn: `[নমুনা প্রকল্প] ${base.name.bn}`,
+    },
+    eligibility: {
+      en: 'No exact scheme matched your profile in the current database yet. Showing a sample scheme — please visit your nearest CSC / Gram Panchayat.',
+      hi: 'वर्तमान डेटाबेस में आपकी प्रोफ़ाइल से सटीक योजना नहीं मिली। यह एक नमूना योजना है — कृपया नजदीकी CSC या ग्राम पंचायत से संपर्क करें।',
+      mr: 'सध्याच्या डेटाबेसमध्ये तुमच्या प्रोफाइलसाठी नेमकी योजना सापडली नाही. ही नमुना योजना आहे — कृपया जवळच्या CSC किंवा ग्रामपंचायतीशी संपर्क साधा.',
+      ta: 'தற்போதைய தரவுத்தளத்தில் உங்கள் விவரத்திற்கு சரியான திட்டம் கிடைக்கவில்லை. இது மாதிரி திட்டம் — அருகிலுள்ள CSC / கிராம பஞ்சாயத்தை அணுகவும்.',
+      bn: 'বর্তমান ডেটাবেসে আপনার প্রোফাইলের সাথে সরাসরি মিল পাওয়া যায়নি। এটি একটি নমুনা প্রকল্প — অনুগ্রহ করে নিকটবর্তী CSC বা গ্রাম পঞ্চায়েতে যোগাযোগ করুন।',
+    },
+  };
+}
+
 function mapBackendScheme(row: BackendSchemeRow, index: number): Scheme {
   const benefitsPreview =
-    row.benefits && row.benefits.length > 220
-      ? `${row.benefits.slice(0, 217).trim()}...`
+    row.benefits && row.benefits.length > 260
+      ? `${row.benefits.slice(0, 257).trim()}...`
       : row.benefits || 'Government welfare assistance.';
 
   const eligibilityPreview =
-    row.eligibility && row.eligibility.length > 180
-      ? `${row.eligibility.slice(0, 177).trim()}...`
+    row.eligibility && row.eligibility.length > 220
+      ? `${row.eligibility.slice(0, 217).trim()}...`
       : row.eligibility || `${row.level} Scheme${row.state ? ` • ${row.state}` : ''}`;
 
   return {
@@ -107,6 +143,7 @@ function mapBackendScheme(row: BackendSchemeRow, index: number): Scheme {
 }
 
 export async function fetchEligibleSchemes(profile: UserEligibilityProfile): Promise<Scheme[]> {
+  const key = getProfileKey(profile);
   const enGender = normalizeToEnglish(1, profile.gender, profile.language);
   const enAge = normalizeToEnglish(2, profile.ageGroup, profile.language);
   const enState = normalizeToEnglish(3, profile.state, profile.language);
@@ -142,42 +179,36 @@ export async function fetchEligibleSchemes(profile: UserEligibilityProfile): Pro
     }
 
     const data: EligibilityApiResponse = await response.json();
-    const mapped = (data.schemes || []).map(mapBackendScheme);
+    const mapped =
+      data.status === 'matched' && data.schemes && data.schemes.length > 0
+        ? data.schemes.map(mapBackendScheme)
+        : [buildSampleFallbackScheme()];
+
+    cachedKey = key;
     cachedSchemes = mapped;
     return mapped;
   } catch (err) {
-    console.warn('[Sahayak] Backend /api/eligibility unavailable, falling back to mockSchemes:', err);
-    cachedSchemes = mockSchemes;
-    return mockSchemes;
+    console.warn('[Sahayak] Backend /api/eligibility unavailable, showing sample scheme:', err);
+    const fallback = [buildSampleFallbackScheme()];
+    cachedKey = key;
+    cachedSchemes = fallback;
+    return fallback;
   }
 }
 
 export function clearCachedSchemes(): void {
+  cachedKey = null;
   cachedSchemes = null;
 }
 
-export function getCachedSchemes(): Scheme[] | null {
-  return cachedSchemes;
+export function getCachedSchemesForProfile(profile: UserEligibilityProfile): Scheme[] | null {
+  if (cachedSchemes !== null && cachedKey === getProfileKey(profile)) {
+    return cachedSchemes;
+  }
+  return null;
 }
 
-export function filterSchemes(_profile: UserEligibilityProfile): Scheme[] {
-  return cachedSchemes ?? mockSchemes;
-}
-
-export function getFeaturedScheme(profile: UserEligibilityProfile): Scheme | null {
-  const all = filterSchemes(profile);
-  return all.find(s => s.isFeatured) ?? all[0] ?? null;
-}
-
-export function getOtherSchemes(profile: UserEligibilityProfile): Scheme[] {
-  const all = filterSchemes(profile);
-  return all.filter(s => !s.isFeatured);
-}
-
-/**
- * Submits the citizen's eligibility profile to the Sahayak Cloud Run backend
- * and caches the grounded AlloyDB scheme matches for ResultsScreen.
- */
 export async function submitToBackend(profile: UserEligibilityProfile): Promise<Scheme[]> {
+  clearCachedSchemes();
   return fetchEligibleSchemes(profile);
 }
