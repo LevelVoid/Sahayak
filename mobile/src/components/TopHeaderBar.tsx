@@ -6,7 +6,7 @@ import {
   StyleSheet,
   Modal,
 } from 'react-native';
-import { Colors, FontSizes, ResetButtonHeight, ListenButtonHeight } from '../theme';
+import { Colors, FontSizes } from '../theme';
 
 interface TopHeaderBarProps {
   appName?: string;
@@ -58,36 +58,40 @@ export default function TopHeaderBar({
       <View style={styles.row}>
         <Text style={styles.appName} numberOfLines={1}>{appName}</Text>
 
-        <TouchableOpacity
-          onPress={onToggleMute}
-          style={[styles.muteBtn, isMuted && styles.mutedBtn]}
-          accessibilityRole="button"
-        >
-          <Text style={styles.muteBtnText}>
-            {isMuted ? unmuteLabel : muteLabel}
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.actionGroup}>
+          <TouchableOpacity
+            onPress={onToggleMute}
+            style={[styles.headerActionBtn, styles.muteBtn, isMuted && styles.mutedBtn]}
+            accessibilityRole="button"
+          >
+            <Text style={styles.headerActionText} numberOfLines={1}>
+              {isMuted ? unmuteLabel : muteLabel}
+            </Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={handleResetPress}
-          style={styles.resetBtn}
-          accessibilityRole="button"
-        >
-          <Text style={styles.resetLabel}>{resetLabel}</Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleResetPress}
+            style={[styles.headerActionBtn, styles.resetBtn]}
+            accessibilityRole="button"
+          >
+            <Text style={styles.headerActionText} numberOfLines={1}>{resetLabel}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Row 2: Step indicator + Listen Again */}
       {showProgress && (
         <View style={styles.row2}>
-          <Text style={styles.stepText}>Step {step} / {totalSteps}</Text>
+          <View style={styles.stepPill}>
+            <Text style={styles.stepText}>Step {step} / {totalSteps}</Text>
+          </View>
           {onListenAgain && listenLabel && (
             <TouchableOpacity
               onPress={onListenAgain}
-              style={styles.listenBtn}
+              style={[styles.headerActionBtn, styles.listenBtn]}
               accessibilityRole="button"
             >
-              <Text style={styles.listenBtnText}>{listenLabel}</Text>
+              <Text style={styles.headerActionText} numberOfLines={1}>{listenLabel}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -99,10 +103,10 @@ export default function TopHeaderBar({
           <View style={{ flex: 1 }} />
           <TouchableOpacity
             onPress={onListenAgain}
-            style={styles.listenBtn}
+            style={[styles.headerActionBtn, styles.listenBtn]}
             accessibilityRole="button"
           >
-            <Text style={styles.listenBtnText}>{listenLabel}</Text>
+            <Text style={styles.headerActionText} numberOfLines={1}>{listenLabel}</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -148,7 +152,8 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 8,
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
   appName: {
     fontSize: FontSizes.appName,
@@ -156,62 +161,57 @@ const styles = StyleSheet.create({
     color: Colors.white,
     letterSpacing: 1,
     flex: 1,
+    marginRight: 10,
+  },
+  actionGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerActionBtn: {
+    height: 40,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerActionText: {
+    color: Colors.white,
+    fontSize: 14,
+    fontWeight: '700',
   },
   muteBtn: {
     backgroundColor: Colors.listenBtn,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    marginRight: 8,
-    minHeight: 50,
-    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
   },
   mutedBtn: {
     backgroundColor: Colors.mutedBtn,
   },
-  muteBtnText: {
-    color: Colors.white,
-    fontSize: 16,
-    fontWeight: '800',
-  },
   resetBtn: {
-    backgroundColor: Colors.reset,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    minHeight: ResetButtonHeight,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  resetLabel: {
-    color: Colors.white,
-    fontSize: 18,
-    fontWeight: '800',
+    backgroundColor: '#D32F2F',
   },
   row2: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
+  },
+  stepPill: {
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 999,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
   },
   stepText: {
-    fontSize: FontSizes.stepIndicator,
-    fontWeight: '800',
-    color: '#A8C8E0',
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#D6E8F7',
   },
   listenBtn: {
     backgroundColor: Colors.listenBtn,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    minHeight: ListenButtonHeight,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  listenBtnText: {
-    color: Colors.white,
-    fontSize: 18,
-    fontWeight: '800',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
   },
   progressBg: {
     flexDirection: 'row',

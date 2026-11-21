@@ -33,16 +33,21 @@ export default function BigOptionButton({ label, selected = false, onPress, styl
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: ButtonHeight,
+    minHeight: 72,
     backgroundColor: Colors.cardBg,
-    borderWidth: 3,
+    borderWidth: 2,
     borderColor: Colors.cardBorder,
-    borderRadius: 16,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 14,
-    marginBottom: 14,
+    marginBottom: 12,
+    shadowColor: '#0F294A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
   },
   compactButton: {
     minHeight: GridButtonHeight,
