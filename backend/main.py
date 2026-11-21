@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from adapters.exotel_ws import ExotelVoicebotHandler
+from adapters.mobile_ws import MobileVoiceStreamHandler
 from adapters.twilio_ws import TwilioMediaStreamHandler
 from config import get_settings
 from db.session import close_db_pool, get_db_pool
@@ -177,5 +178,15 @@ async def exotel_voicebot_stream(websocket: WebSocket) -> None:
         websocket=websocket,
         db_pool=websocket.app.state.db_pool,
         sample_rate=sample_rate,
+    )
+    await handler.handle()
+
+
+@app.websocket("/ws/mobile")
+async def mobile_voice_stream(websocket: WebSocket) -> None:
+    """Full-duplex raw PCM WebSocket endpoint for mobile app and live web demo."""
+    handler = MobileVoiceStreamHandler(
+        websocket=websocket,
+        db_pool=websocket.app.state.db_pool,
     )
     await handler.handle()
