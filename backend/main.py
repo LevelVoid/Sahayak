@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from urllib.parse import parse_qs
 from xml.sax.saxutils import escape
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from adapters.exotel_ws import ExotelVoicebotHandler
@@ -71,6 +73,13 @@ async def health() -> dict[str, str]:
         "location": settings.gcp_location,
         "voice_model": settings.voice_model,
     }
+
+
+@app.get("/demo", response_class=HTMLResponse)
+async def voice_demo_page() -> HTMLResponse:
+    """Live full-duplex multilingual voice web demo backed by /ws/mobile."""
+    demo_path = Path(__file__).resolve().parent / "static" / "demo.html"
+    return HTMLResponse(content=demo_path.read_text(encoding="utf-8"))
 
 
 @app.post("/api/eligibility")
