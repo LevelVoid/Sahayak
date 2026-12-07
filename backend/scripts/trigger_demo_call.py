@@ -23,7 +23,7 @@ def main() -> None:
     parser.add_argument(
         "--to",
         required=True,
-        help="Verified recipient phone number in E.164 format (e.g. +917276617357).",
+        help="Verified recipient phone number in E.164 format (e.g. +91XXXXXXXXXX).",
     )
     args = parser.parse_args()
 
