@@ -2,8 +2,7 @@
 
 **Sahayak** (*सहायक*) is a real-time, zero-hallucination, multilingual Voice AI and mobile platform designed to help Indian citizens discover, verify eligibility for, and apply to Central and State government welfare schemes—over **any basic phone call (PSTN)**, a **live web voice interface**, or an **accessible 5-language mobile app** (Hindi, English, Marathi, Tamil, and Bengali).
 
-- **Mobile App (Firebase Hosting):** https://sahayak-515309.web.app
-- **Live Full-Duplex Voice Demo (Cloud Run `asia-south1`):** https://sahayak-backend-410000033119.asia-south1.run.app/demo
+> **Note:** Cloud deployments have been spun down after the buildathon demo. Follow the [Setup & Running Locally](#6-setup--running-locally) and [Deployment](#7-deployment) sections below to run or deploy your own instance.
 
 ---
 
@@ -27,7 +26,7 @@ Hundreds of Central and State government welfare schemes exist across India (pen
 │                         1. CITIZEN CHANNELS (FRONTENDS)                      │
 ├──────────────────────────┬───────────────────────────┬───────────────────────┤
 │  Firebase Hosting / Expo │  Live Web Voice Demo      │  PSTN Telephony       │
-│  sahayak-515309.web.app  │  Cloud Run GET /demo      │  Twilio / Exotel      │
+│  Mobile / Web App        │  FastAPI GET /demo        │  Twilio / Exotel      │
 │  • 5-lang accessible UI  │  • Browser Mic (AEC on)   │  • 8kHz μ-law (Twilio)│
 │  • TTS + /api/tts MP3    │  • 16kHz in / 24kHz out   │  • 16kHz PCM (Exotel) │
 │  • 6-step Questionnaire  │  • Live cards & barge-in  │  • Works on 2G phones │
@@ -102,7 +101,7 @@ Hundreds of Central and State government welfare schemes exist across India (pen
 | **Python 3.12 (`uv`) + FastAPI + `asyncpg`** | Async REST & bidirectional WebSocket backend | High-concurrency non-blocking audio streaming, fast binary Postgres/pgvector driver, deterministic `uv.lock` builds. |
 | **Google Cloud Run (`asia-south1`)** | Serverless container hosting | Supports 60-min sticky WebSockets (`--session-affinity`, `--timeout=3600`) and zero cold starts (`--min-instances=1`), unlike Cloud Functions; automatic IAM Service Account auth. |
 | **Twilio Media Streams & Exotel Voicebot** | PSTN telephony + Programmable SMS | Enables true last-mile access on 2G feature phones via thin transport adapters sharing one `VoiceSession` core. |
-| **Expo / React Native + Firebase Hosting + `gTTS`** | Cross-platform citizen app & reliable Indian-language TTS | Single TypeScript codebase deploys to Firebase CDN (`sahayak-515309.web.app`), Android APK, and iOS; `/api/tts` guarantees Bangla & Tamil audio even when browsers lack local voices. |
+| **Expo / React Native + Firebase Hosting + `gTTS`** | Cross-platform citizen app & reliable Indian-language TTS | Single TypeScript codebase deploys to Firebase Hosting (web/PWA), Android APK, and iOS; `/api/tts` guarantees Bangla & Tamil audio even when browsers lack local voices. |
 
 ---
 
